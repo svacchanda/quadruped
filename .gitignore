@@ -1,0 +1,7 @@
+build/
+*.hex
+*.elf
+__pycache__/
+.ipynb_checkpoints/
+docs/photos/**/*.[Mm][Oo][Vv]
+docs/photos/**/*.mp4
