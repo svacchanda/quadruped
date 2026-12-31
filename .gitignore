@@ -1,7 +1,22 @@
-build/
-*.hex
+# Build artifacts — never commit these
+*.o
 *.elf
+*.hex
+build/
+.pio/
+
+# Python
 __pycache__/
+*.pyc
 .ipynb_checkpoints/
+
+# Photo/video originals (large, kept local only)
 docs/photos/**/*.[Mm][Oo][Vv]
 docs/photos/**/*.mp4
+
+# AI model weights (big binaries — keep out of git history)
+models/
+
+# OS noise
+Thumbs.db
+.DS_Store
