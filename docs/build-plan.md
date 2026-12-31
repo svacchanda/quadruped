@@ -57,41 +57,45 @@ Lynxmotion-style C-channel construction with your existing stock:
 | HobbyFans 25 kg servos (x4+) | Shoulder joints |
 | Arduino Nano x4 | Leg ganglia |
 | Teensy 4.0 | Spine / gait engine |
-| Jetson Nano + Pi Camera v2 | Vision |
-| Aluminium C-channel, flat plate, servo brackets | Chassis + legs |
-| PCA9685 | Spare — could drive hips, but Teensy PWM is better (less jitter) |
-| Microswitches (3D printer endstop type) | Foot endstops |
-| LM2596 buck | Bench testing |
+| Jetson Nano + Pi Cam v2, fan + heatsink already fitted | Vision |
 | Raspberry Pi 4 | Bench/development host, spare brain |
+| Aluminium C-channel, flat plate, servo brackets (incl. 2020 V-slot stock) | Chassis + legs |
+| **2S LiPo 5000 mAh 80C + LiPo charger** | Shoulder rail, direct |
+| 25T metal horns, inline fuse + 15 A fuses, straps, threadlocker | Assembly |
+| HW-316 5 A buck w/ display, LM2596 | Bench/backup 5 V |
+| RUNCCI-YUN BSS138 level shifter (15x) | I2C level shifting |
+| Rubber grommets + silicone pads, FSR-402B, microswitches | Feet |
+| PCA9685 | Spare — could drive hips, but Teensy PWM is better (less jitter) |
 
-### To buy (~€300)
+### To buy
 | Item | Qty | Est. € | EU source |
 |---|---|---|---|
-| Feetech STS3215 bus servo (6-pack + board, x1) | 6 | 200 | Amazon.fr |
-| Feetech STS3215 single servos, same version | 2 | 70 | Amazon.fr (same seller as the pack) |
-| FSR 400 / thin-film pressure sensor (QUARKZMAN FSR-402B packs) | 4-6 | 25 | Amazon.fr |
-| 3S LiPo 5000 mAh + charger | 1 | 50 | Local hobby shop or RobotShop EU |
-| 7.4V 5A UBEC (shoulder rail) | 1 | 10 | RC hobby EU |
-| 25T metal servo horn set | 1 | 10 | Amazon.de / Banggood EU |
-| STS3215 U-brackets (2x 6-packs) | 12 | 40 | Amazon.fr / RobotShop EU |
-| Aluminium servo U-brackets + angle stock | 6–8 | 40 | Amazon.de / RobotShop EU |
-| 5V 5A UBEC (logic rail, cleaner than LM2596 for Nano+Jetson) | 1 | 10 | RC hobby EU |
-| M2.5/M3 hardware, wire, XT60, connectors | — | 15 | Any |
+| Feetech STS3215 bus servo (6-pack + board, x1) | 6 | 200 | Amazon.fr (ordered, arrives 8 Jan) |
+| Feetech STS3215 single servos, same version | 2 | 70 | Amazon.fr (ordered) |
+| STS3215 U-bracket sets | 8 | 75-120 | AliExpress (IOSS VAT at checkout) |
+| **3S LiPo 5000 mAh 30C+** | 1 | 40 | Local hobby shop or HobbyKing EU warehouse |
+| 5V 5A UBEC (logic rail) | 1 | 10 | Amazon.fr (ordered) |
+| BSS138 level shifter pack | 1 | 9 | Amazon.fr (ordered) |
+| M2.5/M3 hardware, wire, XT60, connectors | — | 15 | Amazon.fr (ordered) |
+| Flat bar 20x3 mm | 6 m | 20 | Brico / Hubo (hacksaw + file, or Motedis cut) |
+| JST-XH balance extensions (2S 3-pin, 3S 4-pin) + XT60 panel parts | 1 set | 8 | AliExpress |
+| LiPo voltage alarms 2S + 3S | 2 | 6 | AliExpress |
 
-**Total: ≈ €300-350.**
+**Total remaining: ≈ €180-230.** Everything else is sourced or owned.
 
-**Deliberately not bought:** dedicated servo controller (the SSC-32 stays retired). All 8 leg feedback joints are STS3215; the HobbyFans shoulders stay PWM.
+**Deliberately not bought:** dedicated servo controller (the SSC-32 stays retired); 7.4 V UBEC (shoulders run straight off the 2S pack); Lynxmotion ASB-05 brackets (own U-bracket stock + 2020 stock instead); Jetson fan (already fitted).
 
 ---
 
-## 3. Power (12 V STS3215 version)
+## 3. Power (12 V STS3215 version, two-battery layout)
 
 - **3S LiPo (11.1 V)** → STS3215 bus direct, full rated torque. Fat wires, fused at the battery, power injected straight into the bus line (not through the kit board, which is only the bench ID-setter/USB gateway).
-- **7.4 V 5 A UBEC** off the 3S → the 4 HobbyFans shoulders (6.0–7.4 V max, never feed them 12 V). The spare LM2596 is fine for bench-testing one leg, not the permanent shoulder rail.
-- **5V 5A UBEC** → Teensy, Nanos, Jetson Nano (needs a solid 4 A at 5 V on the barrel jack).
+- **2S LiPo (7.4 V, the 5000 mAh 80C racing pack already owned)** → the 4 HobbyFans shoulders **directly, no UBEC needed** (servos rated 6.0–7.4 V). Fused 10 A at its XT60. The LM2596 is fine for bench-testing one leg, never the permanent shoulder rail.
+- **5V 5A UBEC** off the 3S → Teensy, Nanos, Jetson Nano (needs a solid 4 A at 5 V on the barrel jack). The HW-316 buck with display is the bench/backup 5 V supply.
 - All 8 STS3215 must be the 12 V version — confirm the 2 singles match the pack.
-- Wire legs as **star grounds** at the LiPo terminal; never let servo current share the Nano/Teensy ground path or your I2C will glitch.
-- Peak draw: budget ~8–10 A peak, 3–4 A walking. A 35C 5000 mAh 3S pack is comfortable for ~45–60 min.
+- **Star ground**: join 3S negative and 2S negative at ONE single point; all rail grounds return there. Never let servo current share the Nano/Teensy ground path or your I2C will glitch.
+- **Charging in place**: each pack feeds its rail through a panel-mounted XT60; balance leads extended to the same panel. Unplug the panel XT60 to isolate, plug in the charger. See wiring-pinmap.md.
+- Peak draw: shoulders ~4 A peak off the 2S, STS3215 rail ~5-6 A peak; budget ~10 A combined worst case, 3–4 A walking. The 80C 2S and a 35C 3S 5000 mAh are comfortable for ~45–60 min.
 
 ---
 
@@ -184,7 +188,7 @@ Start minimal: OpenCV mobileNet-SSD (runs ~10 fps on the Nano) or plain color/ed
 | 1 | Body rail | C-channel 15×15×1.5 mm, 6063 | 240 mm | 2 | M3 holes every 30 mm on one face for cross members + leg mounts |
 | 2 | Cross member | flat bar 20×3 mm | 160 mm | 4 | M3 at each end (2 to rails, 2 for electronics deck) |
 | 3 | Top deck | sheet 2 mm | 200×140 mm | 1 | Corner M3s + vents; Jetson + wiring mount here |
-| 4 | Shoulder mount | Lynxmotion ASB-05 long "C" bracket (51×24×57) | buy | 4 | Fits standard-size servos: matches HobbyFans |
+| 4 | Shoulder mount | own U/L bracket stock (standard servo size) | owned | 4 | Bolt to rails; 2020 T-nuts if using extrusion body |
 | 5 | Femur link | flat bar 20×3 mm | 100 mm | 8 | Axis-to-axis 90: M3 hole pair at each end, 4× Ø6 lightening holes between |
 | 6 | Elbow mount | Hiwonder STS3215 aluminium U-bracket | buy | 4 | M2.5 flange bolts |
 | 7 | Tibia link | flat bar 20×3 mm | 130 mm | 8 | Axis-to-foot 120: M3 pair top, Ø3.2 foot hole 20 mm from bottom |
@@ -204,11 +208,11 @@ For the body only, swap #1–2 for **2020 V-slot extrusion, 4× 240 mm + 4× 160
 ## 8. Where to buy (EU-verified)
 
 ### Aluminium + brackets
-- **RobotShop EU — Lynxmotion SES brackets** (France/EU warehouse): ASB-05 long C brackets for the shoulders, ASB-06 L-connector brackets, and SES channel if you want it all to match. The system is sized for standard servos, so HobbyFans fit.
-- **Motedis (Luxembourg)**: 2020 extrusion cut to length, flat bar, sheet — the cheap option for #2, #3, #5, #7 and the 2020 alternative. Ships EU-wide.
-- **Ratrig (Portugal)** or any EU 3D-printer parts shop: 2020 extrusion + T-nuts + corner brackets.
-- **Amazon.de / .com.be**: generic aluminium servo brackets, flat bar, and the 25T horn sets; fastest delivery.
-- STS3215 mounting brackets: **Stemedu 6-pack U-bracket kit** on Amazon.fr (same seller as the servos), or RCmall/DIYmill compatible ones. Buy two 6-packs (12 sets): 8 for the robot plus spares for the arm.
+- **Brico / Hubo (local)**: flat bar 20×3, the workhorse profile — cut by hand or ask them to cut.
+- **Own stock**: 2020 V-slot extrusion (from Ender 3 spares/offcuts) for the body rails + cross members; U/L servo brackets for the shoulders.
+- **Motedis (Austria/Luxembourg)**: backup for cut-to-length flat bar, channel, sheet. EU-internal, VAT at checkout, no customs.
+- STS3215 mounting brackets: **AliExpress** (~€9-15/set, IOSS VAT at checkout, no EU stockist; order 8). Stemedu 6-pack on Amazon US is the alternative.
+- Lynxmotion SES: RobotShop EU carries it, but shipping is steep on small orders — only worth it in a big combined order.
 
 ### Servos
 - **STS3215**: Amazon.fr listings (~€20–23 each, shipped from EU stock) or Feetech's official distributors. The kit's controller board sets servo IDs on the bench.

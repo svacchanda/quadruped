@@ -27,8 +27,8 @@
 ## Shoulder PWM (HobbyFans)
 
 - Signals from Teensy pins **2, 3, 4, 5** (FL, FR, BL, BR). 3.3 V PWM is within hobby servo signal spec.
-- Power: **7.4 V 5 A UBEC rail from the 3S LiPo**, never the 12 V rail, never the logic 5 V.
-- Phase 7 arm servos: Teensy pins **6 (base yaw), 7 (arm shoulder), 8 (elbow), 9 (gripper)**, same 7.4 V rail (upsize UBEC to 7-8 A when the arm is added).
+- Power: **2S LiPo rail direct (7.4 V nominal, 8.4 V full)** — the HobbyFans are rated 6.0-7.4 V and run straight off the 2S pack. Never the 12 V rail, never the logic 5 V.
+- Phase 7 arm servos: Teensy pins **6 (base yaw), 7 (arm shoulder), 8 (elbow), 9 (gripper)**, same 2S rail (add a second 2S pack or upsize to a bigger 2S when the arm is added).
 
 ## Leg ganglion (identical on each Nano)
 
@@ -45,7 +45,18 @@
 
 | Rail | Source | Feeds |
 |---|---|---|
-| 11.1 V (3S) | LiPo direct, fused | STS3215 bus servos |
-| 7.4 V 5 A | UBEC from 3S | 4 HobbyFans shoulders (+ arm in phase 7) |
+| 11.1 V (3S) | 3S LiPo direct, fused 15 A at XT60 | STS3215 bus servos |
+| 7.4 V (2S) | 2S LiPo 5000 mAh direct, fused 10 A at XT60 | 4 HobbyFans shoulders (+ arm in phase 7) |
 | 5 V 5 A | UBEC from 3S | Teensy, Nanos, Jetson barrel jack |
-| - | star ground at battery negative | ALL grounds meet only there |
+| 5 V (bench) | HW-316 buck with display | bench backup for the 5 V rail |
+| - | star ground: 3S negative AND 2S negative joined at ONE point | ALL grounds meet only there |
+
+## Charging without removing the batteries
+
+Both packs live on the underside of the top deck on velcro straps. To charge in place:
+
+- Panel-mount an **XT60 female** on the rear cross member for EACH pack (3S servo rail, 2S shoulder rail). Each battery's own XT60 plugs into it; the other side of the panel connector feeds that rail's fuse and distribution.
+- Extend each pack's **balance lead with a JST-XH extension** (2S: 3-pin, 3S: 4-pin) to the same panel.
+- Charging = open the hatch, unplug the panel XT60 (this isolates the pack from the robot), plug the charger's main + balance into the panel connectors. The pack never leaves the robot.
+- **Never charge a pack while it is still connected to the robot rails.** The isolation via the panel XT60 is the safety mechanism; charging through powered distribution wiring risks feeding servo rails charger voltage.
+- Add a **voltage alarm / low-voltage buzzer on each balance lead** (2S and 3S, ~€3 each): it plugs into the panel balance connector in flight, beeps at 3.4 V/cell, doubles as a fuel gauge you can hear.
