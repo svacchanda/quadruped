@@ -20,8 +20,8 @@ Your **HobbyFans 25 kg digital servos are the right tool for the shoulder (hip p
 
 ```mermaid
 flowchart TD
-  cam["Freenove 8MP IMX219 (CSI, 120°)"] --> jetson["Jetson Nano 2GB — vision + high-level goals (WiFi link to Teensy)"]
-  jetson -- "commands: walk fwd/turn, body pose, speed" --> teensy["Teensy 4.0 — spine / gait engine (100 Hz, leg IK)"]
+  cam["Freenove 8MP IMX219 (CSI, 120°)"] --> jetson["Jetson Nano 2GB — vision + high-level goals (built-in WiFi for SSH/dev)"]
+  jetson -- "commands: walk fwd/turn, body pose, speed (USB serial)" --> teensy["Teensy 4.0 — spine / gait engine (100 Hz, leg IK)"]
   teensy -- "half-duplex UART bus" --> bus["STS3215 x8 (elbow+wrist, daisy chain, feedback)"]
   teensy -- "4x PWM" --> hips["HobbyFans 25kg x4 (shoulders)"]
   teensy -- "I2C" --> n1["Nano leg 1"]
@@ -115,18 +115,22 @@ Lynxmotion-style construction, but with goBILDA pattern parts so **nothing needs
 
 ```
 quadruped/
-├── teensy/spine/          # gait engine
-│   ├── gait.cpp           # crawl gait scheduler (phase per leg)
-│   ├── ik.cpp             # 3-DOF leg IK (coxa/femur/tibia)
-│   ├── lx16a.cpp          # bus servo protocol (write pos, read pos/volt/temp)
-│   └── comm.cpp           # I2C to Nanos, serial to Jetson
-├── nano/ganglion/         # per-leg firmware
-│   ├── foot.cpp           # microswitch + FSR read, debounce, load estimate
-│   └── reflex.cpp         # retract-on-trip, stall report, contact events
+├── teensy/spine/          # gait engine (first pass written Jan 2027)
+│   ├── spine.ino          # 100 Hz main loop: cmd -> gait -> IK -> servos -> reflexes
+│   ├── config.h           # geometry (88/128/40 mm), pins, servo IDs, gait knobs
+│   ├── gait.cpp/.h        # crawl scheduler (FL->RR->FR->RL wave, quintic swings)
+│   ├── ik.cpp/.h          # 3-DOF planar IK, foot stub held vertical
+│   ├── sts3215.cpp/.h     # Feetech bus protocol (write/sync/read/ping)
+│   └── comm.cpp/.h        # USB serial to Jetson + I2C to ganglia
+├── nano/ganglion/         # per-leg firmware (first pass written Jan 2027)
+│   └── ganglion.ino       # foot.cpp+reflex.cpp merged: FSR+microswitch read,
+│                          #   debounce, TRIP latch, I2C slave 0x10+legId
 └── jetson/vision/
-    ├── camera.py          # OpenCV capture (GStreamer pipeline)
-    └── nav.py             # obstacle detect → walk/turn commands over serial
+    ├── camera.py          # nvarguscamerasrc GStreamer pipeline (IMX219, 640x480@30)
+    └── nav.py             # motion heuristic -> FWD/TURN/STOP over USB serial @5 Hz
 ```
+
+Bring-up order (spine.ino comments match): **A** bus scan (all 8 STS3215 IDs answer) → **B** trims per leg (neutral = femur 60°, elbow -120°, stub vertical) → **C** stand pose, verify ~145 mm height and current draw → **D** crawl. Unknowns that will move code: real STS3215 register addresses vs the ones in sts3215.h (verify with the Feetech STS manual on servo day), FOOT_STUB_MM after measuring the foot, shoulder PWM us/deg scale, FSR thresholds.
 
 ### Gait: crawl (statically stable)
 Crawl gait with 4 phases, one leg swinging at a time — always 3 feet down. It's the smoothest gait you can get without dynamic balancing, and feedback from the FSR lets the spine shift body weight *before* each swing leg lifts (that's what makes cheap servos look smooth).

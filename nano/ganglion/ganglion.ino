@@ -1,53 +1,99 @@
-// nano/ganglion/ganglion.ino - per-leg reflex firmware (identical sketch, LEG_ID differs)
-// 500 Hz: read foot sensors, debounce, run reflexes, serve I2C state to the spine.
-
+// ============================================================
+// ganglion.ino — Arduino Nano, one per leg (4x)
+//
+// Wires: A0 = FSR-402B (foot pad, pull-down scheme below)
+//        D2 = microswitch to GND (roller lever, INPUT_PULLUP)
+//        I2C slave on A4/A5 via BSS138 level shifter to the Teensy
+//
+// I2C map (see comm.h on the spine):
+//   write 0x01 <flags>  : bit0 = swing expected (from spine)
+//   read  -> <flags> <loadHi> <loadLo>
+//           flags bit0 = contact (FSR above floor)
+//                bit1 = endstop TRIPPED
+//                bit2 = overload (contact lost under load)
+//
+// Local reflex: endstop hit while swing expected -> latched TRIP flag for
+// 50 ms + instant retract request. The spine replants; we just report fast.
+// Loop runs as fast as the Nano allows; I2C serves the latest state.
+// ============================================================
 #include <Wire.h>
-#include <stdint.h>
 
-#define LEG_ID 1   // 0=FL 1=FR 2=BL 3=BR  (set per Nano before flashing)
+constexpr uint8_t  I2C_BASE_ADDR = 0x10;   // + LEG_ID
+constexpr uint8_t  LEG_ID = 0;            // 0=FL 1=FR 2=RL 3=RR (set per board)
 
-#define PIN_FSR     A0
-#define PIN_ENDSTOP 2       // roller-lever microswitch, COM to pin, to GND
-#define I2C_ADDR   (0x08 + LEG_ID)
+constexpr uint8_t  PIN_FSR = A0;
+constexpr uint8_t  PIN_SW  = 2;
 
-#define DEBOUNCE_MS     2
-#define CONTACT_FSR_ADC  200   // calibrate: record raw values with/without load first
-#define STALL_FSR_ADC   700   // overload threshold, tune after weighing the robot
+// --- tune on the bench: raw 10-bit readings -------------------
+constexpr uint16_t FSR_FLOOR   = 60;   // below this = no contact
+constexpr uint16_t FSR_STALL    = 900;  // absurd load = something is wrong
+constexpr uint32_t TRIP_LATCH_MS = 50;
 
-// State packet the spine reads over I2C (5 bytes):
-struct __attribute__((packed)) FootState {
-  uint8_t  endstop;   // 1 = pressed (end of travel / trip)
-  uint8_t  contact;   // 1 = foot bearing load
-  uint16_t fsr;       // raw ADC
-  uint8_t  flags;     // bit0: overload, bit1: event since last read
-};
+// --- state shared with I2C ISR --------------------------------
+volatile uint8_t  v_flags = 0;          // bit0 contact, bit1 endstop, bit2 overload
+volatile uint16_t v_load  = 0;
+volatile bool     v_swingExpected = false;
 
-FootState state = {0};
+bool     endstop;
+bool     lastEndstop;
+uint32_t tripUntil = 0;
+bool     debSw;
 
 void setup() {
-  pinMode(PIN_ENDSTOP, INPUT_PULLUP);
-  Wire.begin(I2C_ADDR);
-  Wire.onRequest(onI2CRequest);
+  pinMode(PIN_SW, INPUT_PULLUP);
+  Wire.begin(I2C_BASE_ADDR + LEG_ID);
+  Wire.onRequest(onRequest);
+  Wire.onReceive(onReceive);
 }
 
 void loop() {
-  uint16_t fsr = analogRead(PIN_FSR);
-  bool es = (digitalRead(PIN_ENDSTOP) == LOW);
-  // debounce endstop
-  static uint32_t tLast = 0; static bool lastEs = false; static bool stable = false;
-  if (es != lastEs) { tLast = millis(); lastEs = es; }
-  if (millis() - tLast > DEBOUNCE_MS) stable = es;
+  // --- foot.cpp: read + debounce (500 Hz effective) ---
+  static uint32_t t = 0;
+  if (micros() - t < 2000) return;      // 500 Hz
+  t = micros();
 
-  state.fsr = fsr;
-  state.endstop = stable;
-  state.contact = (fsr > CONTACT_FSR_ADC);
-  if (fsr > STALL_FSR_ADC) state.flags |= 0x01;
-  if (stable) state.flags |= 0x02;   // spine clears after reading
+  debSw = (digitalRead(PIN_SW) == LOW); // LOW = pressed (to GND)
+  static bool debPrev = false;
+  endstop = debSw && debPrev;           // 4 ms coincidence = debounced
+  debPrev = debSw;
 
-  delay(2);   // ~500 Hz
+  uint16_t load = analogRead(PIN_FSR);
+  bool contact = load > FSR_FLOOR;
+
+  // --- reflex.cpp: the one rule that matters ---
+  // Endstop hit while the spine expected a swing = obstacle/overtravel.
+  if (endstop && v_swingExpected) {
+    tripUntil = millis() + TRIP_LATCH_MS;   // latch: spine reads it next tick
+  }
+  // Endstop hit while planted = foot ran into something solid under load.
+  if (endstop && contact && !v_swingExpected) {
+    tripUntil = millis() + TRIP_LATCH_MS;
+  }
+
+  bool overload = contact && !v_swingExpected && (load > FSR_STALL);
+
+  // --- publish ---
+  uint8_t f = 0;
+  if (contact)  f |= 0x01;
+  if (millis() < tripUntil) f |= 0x02;
+  if (overload) f |= 0x04;
+  noInterrupts();
+  v_flags = f;
+  v_load  = load;
+  interrupts();
 }
 
-void onI2CRequest() {
-  Wire.write((uint8_t*)&state, sizeof(state));
-  state.flags &= (uint8_t)~0x02;  // clear event bit after the spine has read it
+// --- I2C handlers ------------------------------------------------
+void onRequest() {
+  uint8_t pkt[3] = { v_flags, (uint8_t)(v_load >> 8), (uint8_t)(v_load & 0xFF) };
+  Wire.write(pkt, 3);
+}
+
+void onReceive(int n) {
+  while (Wire.available()) {
+    uint8_t reg = Wire.read();
+    if (reg == 0x01 && Wire.available()) {
+      v_swingExpected = (Wire.read() & 0x01) != 0;
+    }
+  }
 }
