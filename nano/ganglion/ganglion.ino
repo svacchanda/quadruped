@@ -15,9 +15,14 @@
 // Local reflex: endstop hit while swing expected -> latched TRIP flag for
 // 50 ms + instant retract request. The spine replants; we just report fast.
 // Loop runs as fast as the Nano allows; I2C serves the latest state.
+//
+// Bench debug: with BENCH_DEBUG true, prints a state line twice a second
+// on USB serial at 115200. Set false when the board goes on the robot
+// (printing costs time we'd rather spend on the reflex loop).
 // ============================================================
 #include <Wire.h>
 
+constexpr bool   BENCH_DEBUG = true;       // false for the real robot
 constexpr uint8_t  I2C_BASE_ADDR = 0x10;   // + LEG_ID
 constexpr uint8_t  LEG_ID = 0;            // 0=FL 1=FR 2=RL 3=RR (set per board)
 
@@ -41,6 +46,7 @@ bool     debSw;
 
 void setup() {
   pinMode(PIN_SW, INPUT_PULLUP);
+  if (BENCH_DEBUG) Serial.begin(115200);
   Wire.begin(I2C_BASE_ADDR + LEG_ID);
   Wire.onRequest(onRequest);
   Wire.onReceive(onReceive);
@@ -81,6 +87,19 @@ void loop() {
   v_flags = f;
   v_load  = load;
   interrupts();
+
+  // --- bench debug: one state line every 500 ms ---
+  if (BENCH_DEBUG) {
+    static uint32_t tDbg = 0;
+    if (millis() - tDbg >= 500) {
+      tDbg = millis();
+      Serial.print(F("[leg ")); Serial.print(LEG_ID);
+      Serial.print(F("] flags=0x")); Serial.print(f, HEX);
+      Serial.print(F(" load="));       Serial.print(load);
+      Serial.print(F(" endstop="));   Serial.print(endstop);
+      Serial.print(F(" swing="));     Serial.println(v_swingExpected);
+    }
+  }
 }
 
 // --- I2C handlers ------------------------------------------------
